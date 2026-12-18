@@ -148,7 +148,7 @@ public CorsConfigurationSource corsConfigurationSource() {
     configuration.setAllowedOrigins(
         List.of(
             "http://localhost:5173",
-            "https://clic-kart-frontend.vercel.app"
+            "https://clickart-one.vercel.app"
         )
     );
 
