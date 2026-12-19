@@ -1,28 +1,25 @@
-
 package com.clicKart.mail.service;
 
-import java.nio.charset.StandardCharsets;
-
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.clicKart.common.PaymentStatus;
 import com.clicKart.exception.ResourceNotFoundException;
 import com.clicKart.order.entity.Order;
 import com.clicKart.order.entity.OrderItem;
 import com.clicKart.order.repository.OrderRepository;
 
-import jakarta.mail.MessagingException;
-import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
 public class MailServiceImpl implements MailService {
 
-    private final JavaMailSender mailSender;
+    private final BrevoEmailClient emailClient;
+
     private final OrderRepository orderRepository;
+
+    // ==================== ORDER CONFIRMATION ====================
 
     @Override
     @Transactional(readOnly = true)
@@ -31,299 +28,258 @@ public class MailServiceImpl implements MailService {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() ->
                         new ResourceNotFoundException(
-                                "Order not found with id: " + orderId));
+                                "Order not found with id: " + orderId
+                        )
+                );
 
-        String customerName = escapeHtml(order.getUser().getName());
+        if (order.getPaymentStatus() != PaymentStatus.PAID) {
 
-        String orderReference = escapeHtml(order.getOrderReference());
-
-        String totalAmount = order.getTotalAmount().toPlainString();
-
-        String paymentStatus = escapeHtml(
-                order.getPaymentStatus().toString());
-
-        String orderStatus = escapeHtml(
-                order.getStatus().toString());
-
-        // Generate dynamic product rows
-        String orderItemsHtml = generateOrderItemsHtml(order);
-
-        try {
-
-            MimeMessage message = mailSender.createMimeMessage();
-
-            MimeMessageHelper helper = new MimeMessageHelper(
-                    message,
-                    true,
-                    StandardCharsets.UTF_8.name()
+            throw new IllegalStateException(
+                    "Cannot send confirmation for unpaid order"
             );
+        }
 
-            helper.setTo(order.getUser().getEmail());
+        String customerName =
+                escapeHtml(order.getUser().getName());
 
-            helper.setSubject(
-                    "Order Confirmed! - " + orderReference + " | clicKart"
-            );
+        String orderReference =
+                escapeHtml(order.getOrderReference());
 
-            String htmlContent = """
-                    <!DOCTYPE html>
-                    <html>
-                    <body style="margin:0;padding:0;background:#f4f7fc;
-                    font-family:Arial,Helvetica,sans-serif;">
+        String orderStatus =
+                escapeHtml(order.getStatus().toString());
 
-                    <table width="100%" cellpadding="0" cellspacing="0"
-                    style="padding:35px 12px;background:#f4f7fc;">
-                    <tr><td align="center">
+        String paymentStatus =
+                escapeHtml(order.getPaymentStatus().toString());
 
-                    <table width="600" cellpadding="0" cellspacing="0"
-                    style="max-width:600px;width:100%;background:#ffffff;
-                    border-radius:12px;overflow:hidden;">
+        String totalAmount =
+                order.getTotalAmount().toPlainString();
 
-                    <!-- Header -->
+        String orderItemsHtml =
+                generateOrderItemsHtml(order);
 
-                    <tr>
-                    <td align="center" style="background:#263653;padding:28px;">
-                    <h1 style="margin:0;color:#ffffff;font-size:30px;">
-                    clic<span style="color:#8eb2ff;">Kart</span>
+        String htmlContent = """
+                <!DOCTYPE html>
+                <html>
+                <body style="
+                    margin:0;
+                    padding:0;
+                    background:#f4f7fc;
+                    font-family:Arial,Helvetica,sans-serif;
+                ">
+
+                <table width="100%" cellpadding="0"
+                    cellspacing="0"
+                    style="padding:30px 12px;">
+
+                <tr>
+                <td align="center">
+
+                <table width="100%" cellpadding="0"
+                    cellspacing="0"
+                    style="
+                        max-width:650px;
+                        background:#ffffff;
+                        border-radius:16px;
+                        overflow:hidden;
+                        border:1px solid #e5eaf2;
+                    ">
+
+                <tr>
+                <td align="center"
+                    style="
+                        background:#678CD1;
+                        padding:30px;
+                    ">
+
+                    <h1 style="
+                        margin:0;
+                        font-size:32px;
+                        color:#ffffff;
+                    ">
+                        clicKart
                     </h1>
 
-                    <p style="color:#dce6fa;margin:8px 0 0;font-size:13px;">
-                    Shopping made simple.
+                    <p style="
+                        color:#edf3ff;
+                        font-size:13px;
+                        letter-spacing:2px;
+                    ">
+                        SHOP SMART. LIVE BETTER.
                     </p>
-                    </td>
-                    </tr>
 
-                    <!-- Confirmation -->
+                </td>
+                </tr>
 
-                    <tr>
-                    <td align="center" style="padding:35px 25px 20px;">
+                <tr>
+                <td style="padding:30px 24px;">
 
-                    <div style="width:65px;height:65px;line-height:65px;
-                    background:#e8f7ee;color:#239653;border-radius:50%;
-                    font-size:34px;font-weight:bold;">
-                    &#10003;
+                    <h2 style="color:#263653;">
+                        Order Confirmed!
+                    </h2>
+
+                    <p style="color:#475569;">
+                        Hello <strong>{{CUSTOMER}}</strong>,
+                    </p>
+
+                    <p style="
+                        color:#475569;
+                        line-height:1.8;
+                    ">
+                        Thank you for shopping with clicKart.
+                        Your payment has been received and
+                        your order has been confirmed.
+                    </p>
+
+                    <div style="
+                        background:#f4f7fc;
+                        border-radius:12px;
+                        padding:18px;
+                        margin:24px 0;
+                    ">
+
+                        <p>
+                            <strong>Order ID:</strong>
+                            {{ORDER_REFERENCE}}
+                        </p>
+
+                        <p>
+                            <strong>Order Status:</strong>
+                            {{ORDER_STATUS}}
+                        </p>
+
+                        <p>
+                            <strong>Payment Status:</strong>
+
+                            <span style="
+                                color:#16a34a;
+                                font-weight:bold;
+                            ">
+                                {{PAYMENT_STATUS}}
+                            </span>
+                        </p>
+
                     </div>
 
-                    <h2 style="color:#263653;font-size:25px;margin:20px 0 10px;">
-                    Order Confirmed!
-                    </h2>
-
-                    <p style="color:#6d7b94;font-size:15px;line-height:24px;">
-                    Hello <strong>{{customerName}}</strong>,<br>
-                    Your order has been successfully confirmed.
-                    </p>
-
-                    </td>
-                    </tr>
-
-                    <!-- Order Reference -->
-
-                    <tr>
-                    <td style="padding:15px 30px;">
-
-                    <table width="100%" cellpadding="0" cellspacing="0"
-                    style="background:#eaf0fc;border-radius:9px;">
-
-                    <tr>
-                    <td align="center" style="padding:20px;">
-
-                    <p style="color:#6d7b94;font-size:12px;margin:0 0 8px;">
-                    YOUR ORDER REFERENCE
-                    </p>
-
-                    <h2 style="color:#5278bd;font-size:23px;margin:0;">
-                    {{orderReference}}
-                    </h2>
-
-                    </td>
-                    </tr>
-
-                    </table>
-                    </td>
-                    </tr>
-
-                    <!-- Order Items -->
-
-                    <tr>
-                    <td style="padding:15px 30px 25px;">
-
-                    <h3 style="color:#263653;font-size:17px;">
-                    Order Items
+                    <h3 style="color:#263653;">
+                        Order Summary
                     </h3>
 
-                    <table width="100%" cellpadding="0" cellspacing="0"
-                    style="border:1px solid #e5eaf2;border-radius:8px;
-                    border-collapse:collapse;">
+                    <table width="100%"
+                        cellpadding="0"
+                        cellspacing="0"
+                        style="
+                            border:1px solid #e5eaf2;
+                            border-collapse:collapse;
+                        ">
 
-                    <tr style="background:#eaf0fc;">
+                    <tr style="background:#eef3fc;">
 
-                    <th align="left" style="padding:12px;color:#263653;
-                    font-size:12px;">
-                    Product
-                    </th>
+                        <th align="left"
+                            style="padding:12px;">
+                            Product
+                        </th>
 
-                    <th align="center" style="padding:12px;color:#263653;
-                    font-size:12px;">
-                    Qty
-                    </th>
+                        <th style="padding:12px;">
+                            Qty
+                        </th>
 
-                    <th align="right" style="padding:12px;color:#263653;
-                    font-size:12px;">
-                    Rate
-                    </th>
+                        <th align="right"
+                            style="padding:12px;">
+                            Price
+                        </th>
 
-                    <th align="right" style="padding:12px;color:#263653;
-                    font-size:12px;">
-                    Subtotal
-                    </th>
+                        <th align="right"
+                            style="padding:12px;">
+                            Total
+                        </th>
 
                     </tr>
 
-                    {{orderItems}}
+                    {{ORDER_ITEMS}}
 
                     </table>
 
-                    <!-- Total Amount -->
+                    <div style="
+                        margin-top:20px;
+                        padding:18px;
+                        background:#eef3fc;
+                        text-align:right;
+                        border-radius:10px;
+                    ">
 
-                    <table width="100%" cellpadding="0" cellspacing="0"
-                    style="margin-top:15px;">
+                        <strong style="
+                            color:#263653;
+                            font-size:20px;
+                        ">
+                            Total: ₹{{TOTAL_AMOUNT}}
+                        </strong>
 
-                    <tr>
-                    <td style="padding:10px;color:#6d7b94;">
-                    Order Reference
-                    </td>
+                    </div>
 
-                    <td align="right" style="padding:10px;color:#263653;
-                    font-weight:bold;">
-                    {{orderReference}}
-                    </td>
-                    </tr>
-
-                    <tr>
-                    <td style="padding:12px 10px;color:#263653;
-                    font-size:16px;font-weight:bold;
-                    border-top:1px solid #e5eaf2;">
-                    Total Amount
-                    </td>
-
-                    <td align="right" style="padding:12px 10px;
-                    color:#5278bd;font-size:18px;font-weight:bold;
-                    border-top:1px solid #e5eaf2;">
-                    ₹{{totalAmount}}
-                    </td>
-                    </tr>
-
-                    </table>
-
-                    </td>
-                    </tr>
-
-                    <!-- Payment Information -->
-
-                    <tr>
-                    <td style="padding:10px 30px 25px;">
-
-                    <h3 style="color:#263653;font-size:17px;">
-                    Payment Information
-                    </h3>
-
-                    <table width="100%" cellpadding="0" cellspacing="0"
-                    style="border:1px solid #e5eaf2;border-radius:8px;">
-
-                    <tr>
-                    <td style="padding:15px;color:#6d7b94;">
-                    Payment Status
-                    </td>
-
-                    <td align="right" style="padding:15px;color:#239653;
-                    font-weight:bold;">
-                    {{paymentStatus}}
-                    </td>
-                    </tr>
-
-                    <tr>
-                    <td style="padding:15px;color:#6d7b94;
-                    border-top:1px solid #e5eaf2;">
-                    Order Status
-                    </td>
-
-                    <td align="right" style="padding:15px;color:#239653;
-                    font-weight:bold;border-top:1px solid #e5eaf2;">
-                    {{orderStatus}}
-                    </td>
-                    </tr>
-
-                    </table>
-                    </td>
-                    </tr>
-
-                    <!-- Thank You -->
-
-                    <tr>
-                    <td align="center" style="padding:10px 30px 35px;">
-
-                    <p style="color:#263653;font-size:17px;font-weight:bold;">
-                    Thank you for shopping with clicKart!
+                    <p style="
+                        color:#475569;
+                        line-height:1.8;
+                        margin-top:25px;
+                    ">
+                        We will keep you updated about
+                        your order.
                     </p>
 
-                    <p style="color:#6d7b94;font-size:13px;line-height:22px;">
-                    We appreciate your trust in us.<br>
-                    We hope you enjoy your purchase!
+                    <p style="color:#263653;">
+                        Best regards,<br>
+                        <strong>Team clicKart</strong>
                     </p>
 
-                    </td>
-                    </tr>
+                </td>
+                </tr>
 
-                    <!-- Footer -->
+                <tr>
+                <td align="center"
+                    style="
+                        background:#f4f7fc;
+                        padding:20px;
+                        color:#64748b;
+                        font-size:12px;
+                    ">
 
-                    <tr>
-                    <td align="center" style="background:#f8faff;padding:22px;
-                    border-top:1px solid #e5eaf2;">
+                    This is an automated order confirmation email.
 
-                    <p style="color:#263653;font-size:14px;font-weight:bold;">
-                    Regards, clicKart Team
+                    <p>
+                        &copy; clicKart. All rights reserved.
                     </p>
 
-                    <p style="color:#9aa6b9;font-size:11px;">
-                    This is an automated email. Please do not reply.
-                    </p>
+                </td>
+                </tr>
 
-                    <p style="color:#9aa6b9;font-size:11px;">
-                    © 2026 clicKart. All rights reserved.
-                    </p>
+                </table>
 
-                    </td>
-                    </tr>
+                </td>
+                </tr>
 
-                    </table>
-                    </td></tr>
-                    </table>
+                </table>
 
-                    </body>
-                    </html>
-                    """;
+                </body>
+                </html>
+                """;
 
-            // Replace dynamic placeholders
+        htmlContent = htmlContent
+                .replace("{{ORDER_REFERENCE}}", orderReference)
+                .replace("{{ORDER_STATUS}}", orderStatus)
+                .replace("{{PAYMENT_STATUS}}", paymentStatus)
+                .replace("{{TOTAL_AMOUNT}}", totalAmount)
+                .replace("{{CUSTOMER}}", customerName)
+                .replace("{{ORDER_ITEMS}}", orderItemsHtml);
 
-            htmlContent = htmlContent
-                    .replace("{{customerName}}", customerName)
-                    .replace("{{orderReference}}", orderReference)
-                    .replace("{{totalAmount}}", totalAmount)
-                    .replace("{{paymentStatus}}", paymentStatus)
-                    .replace("{{orderStatus}}", orderStatus)
-                    .replace("{{orderItems}}", orderItemsHtml);
-
-            helper.setText(htmlContent, true);
-
-            mailSender.send(message);
-
-        } catch (MessagingException ex) {
-
-            throw new RuntimeException(
-                    "Unable to send order confirmation email", ex);
-        }
+        emailClient.sendHtml(
+                order.getUser().getEmail(),
+                "Order Confirmed! - "
+                        + order.getOrderReference()
+                        + " | clicKart",
+                htmlContent
+        );
     }
 
-    // Generate dynamic order item rows
+    // ==================== PRODUCT ROWS ====================
 
     private String generateOrderItemsHtml(Order order) {
 
@@ -331,46 +287,57 @@ public class MailServiceImpl implements MailService {
 
         for (OrderItem item : order.getItems()) {
 
-            String productName = escapeHtml(
-                    item.getProduct().getName());
+            String productName =
+                    escapeHtml(item.getProduct().getName());
 
-            String quantity = item.getQuantity().toString();
+            String quantity =
+                    String.valueOf(item.getQuantity());
 
-            String rate = item.getPrice().toPlainString();
+            String price =
+                    item.getPrice().toPlainString();
 
-            String subtotal = item.getSubtotal().toPlainString();
+            String subtotal =
+                    item.getSubtotal().toPlainString();
 
             itemsHtml.append("""
                     <tr>
 
-                    <td style="padding:15px;color:#263653;
-                    border-top:1px solid #e5eaf2;font-size:13px;">
-                    %s
+                    <td style="
+                        padding:12px;
+                        color:#263653;
+                        border-top:1px solid #e5eaf2;
+                        font-size:13px;
+                    ">
+                        %s
                     </td>
 
-                    <td align="center" style="padding:15px;
-                    color:#263653;border-top:1px solid #e5eaf2;
-                    font-size:13px;">
-                    %s
+                    <td align="center" style="
+                        padding:12px;
+                        border-top:1px solid #e5eaf2;
+                    ">
+                        %s
                     </td>
 
-                    <td align="right" style="padding:15px;
-                    color:#263653;border-top:1px solid #e5eaf2;
-                    font-size:13px;">
-                    ₹%s
+                    <td align="right" style="
+                        padding:12px;
+                        border-top:1px solid #e5eaf2;
+                    ">
+                        ₹%s
                     </td>
 
-                    <td align="right" style="padding:15px;
-                    color:#263653;font-weight:bold;
-                    border-top:1px solid #e5eaf2;font-size:13px;">
-                    ₹%s
+                    <td align="right" style="
+                        padding:12px;
+                        font-weight:bold;
+                        border-top:1px solid #e5eaf2;
+                    ">
+                        ₹%s
                     </td>
 
                     </tr>
                     """.formatted(
                             productName,
                             quantity,
-                            rate,
+                            price,
                             subtotal
                     ));
         }
@@ -378,7 +345,7 @@ public class MailServiceImpl implements MailService {
         return itemsHtml.toString();
     }
 
-    // Prevent HTML injection
+    // ==================== HTML ESCAPING ====================
 
     private String escapeHtml(String value) {
 
