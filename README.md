@@ -6,10 +6,10 @@ The backend follows a layered architecture and communicates with the React front
 
 ## Project Links
 
-- **Live Application:** [clicKart](https://clic-kart-frontend.vercel.app/)
-- **Backend API:** [https://clickart-backend-lgyv.onrender.com](https://clickart-backend-lgyv.onrender.com)
-- **Frontend Repository:** [clicKart-frontend](https://github.com/Satyamverma2604/clicKart-frontend)
+- **Live Application:** [clicKart](https://clickart-one.vercel.app/)
+- **Frontend Repository:** [clicKart-frontend](https://github.com/Satyamverma2604/clicKart)
 - **Backend Repository:** [clicKart-Backend](https://github.com/Satyamverma2604/clicKart-Backend)
+- **Backend API:** [https://clickart-backend-lgyv.onrender.com](https://clickart-backend-lgyv.onrender.com)
 
 ## Tech Stack
 
